@@ -6,6 +6,7 @@ from . import control
 from .machine import TestTokamak
 
 import numpy as np
+import pytest
 
 def test_inoutseparatrix():
     eq = equilibrium.Equilibrium(Rmin=0.1, Rmax=2.0, Zmin=-1.0, Zmax=1.0, nx=65, ny=65)
@@ -125,3 +126,22 @@ def test_check_limited_non_square_grid():
     # with nx != ny a transposed array raises in RectBivariateSpline
     eq = _solve_diverted(65, 33)
     assert not eq.is_limited
+
+
+@pytest.mark.parametrize("edge", [-2.0, 2.0])
+@pytest.mark.parametrize("qvalue", [-1.5, 1.5])
+def test_tor_flux_constant_q(edge, qvalue):
+    # For constant q the toroidal flux is 2 pi q (psi - psi_axis) at any
+    # requested points, scalar or array, in any order
+    eq = object.__new__(equilibrium.Equilibrium)
+    eq.psi_axis, eq.psi_bndry = 0.0, edge
+    eq.q = lambda s: np.full(np.asarray(s).shape, qvalue)
+    points = edge * np.array([0.7, 0.2, 1.0])
+    expected = 2 * np.pi * qvalue * points
+    np.testing.assert_allclose(eq.tor_flux(points), expected)
+    assert eq.tor_flux(points[0]) == pytest.approx(expected[0])
+    profile = eq.tor_flux()
+    np.testing.assert_allclose(profile, 2 * np.pi * qvalue * np.linspace(0, edge, 101))
+    np.testing.assert_allclose(eq.rhotor(points), np.sqrt(points / edge))
+    assert eq.rhotor(0.0) == pytest.approx(0.0)
+    assert eq.rhotor(edge) == pytest.approx(1.0)
