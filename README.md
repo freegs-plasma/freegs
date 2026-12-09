@@ -90,6 +90,12 @@ are fixed. The plasma pressure on axis and plasma current are fixed.
 This demonstrates the coil current control code, finding X-points, and marking core region
 These routines are used inside the free boundary solver
 
+    $ python 17-spheromak.py
+
+Solves a free boundary spheromak (compact torus) held by external coils, first on its own
+and then with a line current along the symmetry axis, which enters as the vacuum
+f = R*Bt = mu0 * I / (2 pi). Compares the safety factor in the two cases.
+
 Files
 -----
 
