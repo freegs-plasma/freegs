@@ -3,9 +3,11 @@ from . import boundary
 from . import jtor
 from . import picard
 from . import control
+from .gradshafranov import GSsparse, GSsparse4thOrder
 from .machine import TestTokamak
 
 import numpy as np
+import pytest
 
 def test_inoutseparatrix():
     eq = equilibrium.Equilibrium(Rmin=0.1, Rmax=2.0, Zmin=-1.0, Zmax=1.0, nx=65, ny=65)
@@ -125,3 +127,30 @@ def test_check_limited_non_square_grid():
     # with nx != ny a transposed array raises in RectBivariateSpline
     eq = _solve_diverted(65, 33)
     assert not eq.is_limited
+
+
+@pytest.mark.parametrize(
+    "order, operator", [(2, GSsparse), (4, GSsparse4thOrder)], ids=["2nd", "4th"]
+)
+def test_set_solver_vcycle_keeps_order(order, operator):
+    eq = equilibrium.Equilibrium(
+        Rmin=0.1, Rmax=2.0, Zmin=-1.0, Zmax=1.0, nx=33, ny=33, order=order
+    )
+    eq.setSolverVcycle()
+
+    # Right hand side built with the operator of this order, so the solver
+    # returns x to round-off only if it uses the same operator
+    x = np.sin(2 * np.pi * eq.R) * np.cos(np.pi * eq.Z)
+    b = (operator(0.1, 2.0, -1.0, 1.0)(33, 33) @ x.ravel()).reshape(x.shape)
+    for edge in [(0, slice(None)), (-1, slice(None)), (slice(None), 0), (slice(None), -1)]:
+        b[edge] = x[edge]
+
+    np.testing.assert_allclose(eq.callSolver(np.zeros_like(x), b), x, atol=1e-8)
+
+
+
+@pytest.mark.parametrize("kwargs", [{"nlevels": 4, "niter": 10}, {"direct": False}])
+def test_set_solver_vcycle_iterative_warns_at_4th_order(kwargs):
+    eq = equilibrium.Equilibrium(nx=33, ny=33, order=4)
+    with pytest.warns(UserWarning, match="2nd order"):
+        eq.setSolverVcycle(**kwargs)

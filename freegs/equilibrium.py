@@ -5,6 +5,8 @@ state, including plasma and coil currents
 
 import matplotlib.pyplot as plt
 import numpy as np
+import warnings
+
 from numpy import array, exp, linspace, meshgrid, pi
 from scipy import interpolate
 from scipy.integrate import cumulative_trapezoid, romb
@@ -152,8 +154,23 @@ class Equilibrium:
         niter    - Number of linear solver (Jacobi) iterations per level
         direct   - Use a direct solver at the coarsest level?
 
+        An order=4 Equilibrium keeps the 4th order operator only for a single level
+        direct solve (nlevels=1, direct=True). Other settings use the 2nd order
+        operator and warn.
+
         """
-        generator = GSsparse(self.Rmin, self.Rmax, self.Zmin, self.Zmax)
+        # The Jacobi smoother used in the iterative cases does not converge with the
+        # 4th order operator, so that is only used for a single level direct solve
+        if self.order == 4 and direct and nlevels == 1:
+            generator = GSsparse4thOrder(self.Rmin, self.Rmax, self.Zmin, self.Zmax)
+        else:
+            if self.order == 4:
+                warnings.warn(
+                    "setSolverVcycle uses the 2nd order operator unless nlevels=1 and "
+                    "direct=True, but this Equilibrium has order=4",
+                    stacklevel=2,
+                )
+            generator = GSsparse(self.Rmin, self.Rmax, self.Zmin, self.Zmax)
         nx, ny = self.R.shape
 
         self._solver = multigrid.createVcycle(
